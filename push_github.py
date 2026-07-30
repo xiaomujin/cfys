@@ -207,17 +207,28 @@ class GitHubSync:
             self._git(["reset", "--hard"], check=False)
             self._git(["clean", "-fd"], check=False)
 
-        # 延迟删除（Windows 可能需要等待文件句柄释放）
+        # Windows 上 git 可能持有文件句柄，先等待再删除
         for attempt in range(3):
             try:
                 shutil.rmtree(self.config.workdir)
                 return
             except OSError as e:
                 if attempt < 2:
-                    time.sleep(2)
+                    time.sleep(3)
                 else:
-                    print(f"警告: 清理目录失败 ({e})，尝试强制删除...")
-                    shutil.rmtree(self.config.workdir, ignore_errors=True)
+                    # 最后一次尝试：Windows 上用 rd /s /q 强制删除
+                    if sys.platform == "win32":
+                        try:
+                            subprocess.run(
+                                ["cmd", "/c", "rd", "/s", "/q", str(self.config.workdir)],
+                                capture_output=True,
+                                timeout=10,
+                                creationflags=subprocess.CREATE_NO_WINDOW,
+                            )
+                        except (subprocess.TimeoutExpired, OSError):
+                            pass
+                    else:
+                        shutil.rmtree(self.config.workdir, ignore_errors=True)
 
         # 最终检查
         if self.config.workdir.exists():
@@ -314,6 +325,8 @@ class GitHubSync:
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=self.config.timeout,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
