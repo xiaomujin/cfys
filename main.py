@@ -25,7 +25,7 @@ async def run() -> int:
     print(f"TCP: 超时 {cfg.tcp_timeout}s，并发 {cfg.tcp_workers}")
     print(f"速度: 超时 {cfg.speed_timeout}s，并发 {cfg.speed_workers}")
     print(f"每区域候选: {cfg.top_per_region}")
-    print(f"精选地区: {cfg.regions} (max={cfg.max_per_region}, prefer_fast={cfg.prefer_fast})")
+    print(f"精选地区: {cfg.regions} (max={cfg.max_per_region}, 按评分降序)")
     print(f"评分: 带宽权重 {cfg.score.speed_weight:.0%}，入池最低分 {cfg.score.min_score}")
     print("=" * 50)
 
@@ -78,7 +78,6 @@ async def run() -> int:
         speed_results,
         cfg.regions,
         cfg.max_per_region,
-        cfg.prefer_fast,
         min_score=cfg.score.min_score,
     )
     write_best(cfg.best_output_file, best_results, cfg.extra_file)

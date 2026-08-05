@@ -26,30 +26,32 @@ def select_best(
     results: list[SpeedResult],
     regions: list[str],
     max_per_region: int,
-    prefer_fast: bool = True,
     min_score: float = 0.0,
 ) -> list[SpeedResult]:
-    """按地区筛选，每地区限制数量。prefer_fast 时优先选高速节点，过滤低分节点"""
+    """按地区筛选，每地区挑选评分最高的 max_per_region 个，整体按评分降序返回
+
+    Args:
+        results: 测速结果（应已带 score）
+        regions: 筛选的地区代码列表
+        max_per_region: 每个地区最多保留数量
+        min_score: 评分低于此值的节点不参与挑选
+    """
     groups: dict[str, list[SpeedResult]] = defaultdict(list)
     for r in results:
         if r.node.region in regions and r.score >= min_score:
             groups[r.node.region].append(r)
 
     selected: list[SpeedResult] = []
-
     for region in regions:
         items = groups.get(region, [])
         if not items:
             continue
-        if prefer_fast:
-            # 高速优先，其次按延迟排序
-            items.sort(key=lambda reg: (not reg.is_fast, reg.latency_ms))
-        else:
-            items.sort(key=lambda reg: reg.latency_ms)
-        picked = items[:max_per_region]
-        selected.extend(picked)
+        # 按评分降序，取评分最高的 max_per_region 个
+        items.sort(key=lambda reg: reg.score, reverse=True)
+        selected.extend(items[:max_per_region])
 
-    selected.sort(key=lambda reg: (reg.node.region, not reg.is_fast, reg.latency_ms))
+    # 整体按评分降序返回
+    selected.sort(key=lambda reg: reg.score, reverse=True)
     return selected
 
 

@@ -84,7 +84,6 @@ class AppConfig:
     score: ScoreConfig
     # 地区筛选
     regions: list[str]
-    prefer_fast: bool
     max_per_region: int
     # 拉取
     fetch_max_retries: int
@@ -135,7 +134,6 @@ def load_config(path: str | Path = "config.toml") -> AppConfig:
             min_score=g("score", "MIN_SCORE", 0.0),
         ),
         regions=[r.upper() for r in g("regions", "LIST", ["HK", "JP", "KR", "US", "TW"])],
-        prefer_fast=g("regions", "PREFER_FAST", True),
         max_per_region=g("regions", "MAX_PER_REGION", 5),
         fetch_max_retries=g("fetch", "MAX_RETRIES", 3),
         fetch_retry_delay=g("fetch", "RETRY_DELAY", 3),
