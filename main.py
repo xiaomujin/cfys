@@ -11,6 +11,7 @@ from src.tcp import run_tcp_tests, select_candidates
 from src.region import discover_regions
 from src.speed import run_speed_tests
 from src.output import write_results, write_best, write_fast_ips, select_best, print_summary
+from src.score import apply_scores
 from push_proxyip import run as push_kv
 from push_dns import run as push_dns_records
 from push_github import run as push_github
@@ -25,6 +26,7 @@ async def run() -> int:
     print(f"速度: 超时 {cfg.speed_timeout}s，并发 {cfg.speed_workers}")
     print(f"每区域候选: {cfg.top_per_region}")
     print(f"精选地区: {cfg.regions} (max={cfg.max_per_region}, prefer_fast={cfg.prefer_fast})")
+    print(f"评分: 带宽权重 {cfg.score.speed_weight:.0%}，入池最低分 {cfg.score.min_score}")
     print("=" * 50)
 
     # === 阶段 1: 拉取数据源 ===
@@ -65,15 +67,22 @@ async def run() -> int:
         min_speed=cfg.min_speed_mbps,
     )
 
+    # 计算综合评分
+    speed_results = apply_scores(speed_results, cfg.score.speed_weight)
+
     # === 阶段 4: 写入结果 ===
     print(f"\n[阶段 4/4] 写入结果...")
     write_results(cfg.full_output_file, speed_results)
 
     best_results = select_best(
-        speed_results, cfg.regions, cfg.max_per_region, cfg.prefer_fast
+        speed_results,
+        cfg.regions,
+        cfg.max_per_region,
+        cfg.prefer_fast,
+        min_score=cfg.score.min_score,
     )
     write_best(cfg.best_output_file, best_results, cfg.extra_file)
-    write_fast_ips(cfg.input_file, speed_results)
+    write_fast_ips(cfg.input_file, speed_results, min_score=cfg.score.min_score)
 
     fast_count = sum(1 for r in speed_results if r.is_fast)
     print_summary(

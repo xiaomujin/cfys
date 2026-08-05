@@ -26,3 +26,4 @@ class SpeedResult:
     latency_ms: float
     speed_mbps: float
     is_fast: bool
+    score: float = 0.0  # 综合评分（0-100），未计算时为 0

@@ -5,6 +5,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from .score import DEFAULT_SPEED_WEIGHT
+
 
 @dataclass(frozen=True)
 class SourceConfig:
@@ -55,6 +57,12 @@ class GitHubConfig:
 
 
 @dataclass(frozen=True)
+class ScoreConfig:
+    speed_weight: float  # 带宽权重（延迟权重 = 1 - speed_weight）
+    min_score: float     # 评分低于此值的节点不加入 best_ips/ips.txt
+
+
+@dataclass(frozen=True)
 class AppConfig:
     # 数据源
     additional_sources: list[SourceConfig]
@@ -72,6 +80,8 @@ class AppConfig:
     full_output_file: Path
     best_output_file: Path
     extra_file: Path
+    # 评分
+    score: ScoreConfig
     # 地区筛选
     regions: list[str]
     prefer_fast: bool
@@ -120,6 +130,10 @@ def load_config(path: str | Path = "config.toml") -> AppConfig:
         full_output_file=Path(g("output", "FULL_FILE", "full_ips.txt")),
         best_output_file=Path(g("output", "BEST_FILE", "best_ips.txt")),
         extra_file=Path(g("output", "EXTRA_FILE", "add.txt")),
+        score=ScoreConfig(
+            speed_weight=g("score", "SPEED_WEIGHT", DEFAULT_SPEED_WEIGHT),
+            min_score=g("score", "MIN_SCORE", 0.0),
+        ),
         regions=[r.upper() for r in g("regions", "LIST", ["HK", "JP", "KR", "US", "TW"])],
         prefer_fast=g("regions", "PREFER_FAST", True),
         max_per_region=g("regions", "MAX_PER_REGION", 5),

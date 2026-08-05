@@ -14,17 +14,20 @@ from pathlib import Path
 import requests
 
 from src.config import load_config
+from src.score import DEFAULT_SPEED_WEIGHT, compute_score_values
 
 DNS_OUTPUT_FILE = Path("dns_ips.txt")
-SPEED_WEIGHT = 0.7  # 带宽权重，延迟权重 = 1 - SPEED_WEIGHT
+
+SCORE_PATTERN = re.compile(r"评分(\d+\.?\d*)")
 
 
 def parse_result_file(filepath: Path) -> list[dict]:
-    """解析 full_ips.txt，提取 IP、端口、地区、速度
+    """解析 full_ips.txt，提取 IP、端口、地区、速度、评分
 
     格式示例:
-      1.2.3.4:443#HK [优选高速 50.0ms | 100.0Mbps]
-      1.2.3.4:443#HK [50.0ms | 100.0Mbps]
+      1.2.3.4:443#HK [优选高速 50.0ms | 100.0Mbps | 评分85.2]
+      1.2.3.4:443#HK [50.0ms | 100.0Mbps | 评分85.2]
+      1.2.3.4:443#HK [50.0ms | 100.0Mbps]   （旧格式，兼容）
     """
     if not filepath.exists():
         print(f"错误：未找到文件 {filepath}")
@@ -32,7 +35,7 @@ def parse_result_file(filepath: Path) -> list[dict]:
 
     entries = []
     pattern = re.compile(
-        r"^(\d+\.\d+\.\d+\.\d+):(\d+)#(\w+)\s+\[.*?(?:(\d+\.?\d*)ms\s*\|\s*)?(\d+\.?\d*)Mbps\]"
+        r"^(\d+\.\d+\.\d+\.\d+):(\d+)#(\w+)\s+\[.*?(?:(\d+\.?\d*)ms\s*\|\s*)?(\d+\.?\d*)Mbps[^\]]*\]"
     )
     with filepath.open("r", encoding="utf-8") as f:
         for line in f:
@@ -41,12 +44,14 @@ def parse_result_file(filepath: Path) -> list[dict]:
                 continue
             m = pattern.match(line)
             if m:
+                sc = SCORE_PATTERN.search(line)
                 entries.append({
                     "ip": m.group(1),
                     "port": int(m.group(2)),
                     "region": m.group(3).upper(),
                     "latency_ms": float(m.group(4)) if m.group(4) else float("inf"),
                     "speed_mbps": float(m.group(5)),
+                    "score": float(sc.group(1)) if sc else None,
                 })
     return entries
 
@@ -80,6 +85,7 @@ def filter_and_select(
     ping_check: bool = True,
     ping_timeout: float = 2.0,
     ping_workers: int = 50,
+    speed_weight: float = DEFAULT_SPEED_WEIGHT,
 ) -> list[dict]:
     """筛选并选取 top N 节点
 
@@ -87,7 +93,7 @@ def filter_and_select(
       1. 仅保留 port=443
       2. 地区过滤：whitelist=true 时只保留列表中的地区，false 时排除列表中的地区
       3. ping 可达性检查（可选）
-      4. 归一化综合评分排序（带宽权重 speed_weight，延迟权重 1-speed_weight）
+      4. 综合评分排序（评分统一由 src/score.py 计算，文件内已有评分时优先使用）
       5. 取前 target_count 个
     """
     filtered = []
@@ -139,35 +145,22 @@ def filter_and_select(
     filter_str = " + ".join(parts) if parts else "无过滤"
     print(f"从 {len(entries)} 条记录中筛选出 {len(filtered)} 条（{filter_str}）")
 
-    # 归一化综合评分：Score = α × S_speed + (1-α) × S_latency
+    # 综合评分：统一由 src/score.py 计算；文件内已记录的评分优先使用，否则回退重新计算
     if filtered:
-        speeds = [e["speed_mbps"] for e in filtered]
-        latencies = [e["latency_ms"] for e in filtered if e["latency_ms"] < float("inf")]
-        speed_min, speed_max = min(speeds), max(speeds)
-        latency_min = min(latencies) if latencies else 1.0
-
-        for e in filtered:
-            # 带宽得分：(V - Vmin) / (Vmax - Vmin) × 100，越高越好
-            if speed_max > speed_min:
-                s_speed = (e["speed_mbps"] - speed_min) / (speed_max - speed_min) * 100
-            else:
-                s_speed = 50.0  # 所有带宽相同时给中间分
-
-            # 延迟得分：Lmin / L × 100，越低越好（倒数法）
-            if 0 < e["latency_ms"] < float("inf"):
-                s_latency = latency_min / e["latency_ms"] * 100
-            else:
-                s_latency = 0.0  # 延迟缺失或为 0 时给最低分
-
-            e["_score"] = SPEED_WEIGHT * s_speed + (1 - SPEED_WEIGHT) * s_latency
-
+        scores = compute_score_values(
+            [e["speed_mbps"] for e in filtered],
+            [e["latency_ms"] for e in filtered],
+            speed_weight,
+        )
+        for e, s in zip(filtered, scores):
+            e["_score"] = e["score"] if e.get("score") is not None else s
         filtered.sort(key=lambda e: e["_score"], reverse=True)
 
     selected = filtered[:target_count]
 
     if selected:
-        latency_weight = 1 - SPEED_WEIGHT
-        print(f"选取前 {len(selected)} 个节点（带宽权重={SPEED_WEIGHT:.0%}, 延迟权重={latency_weight:.0%}）:")
+        latency_weight = 1 - speed_weight
+        print(f"选取前 {len(selected)} 个节点（带宽权重={speed_weight:.0%}, 延迟权重={latency_weight:.0%}）:")
         for i, e in enumerate(selected, 1):
             print(f"  {i}. {e['ip']}:{e['port']}#{e['region']}  "
                   f"{e['speed_mbps']:.1f}Mbps  {e['latency_ms']:.1f}ms  评分:{e['_score']:.1f}")
@@ -292,6 +285,7 @@ def run(cfg=None) -> int:
         ping_check=dns.ping_check,
         ping_timeout=dns.ping_timeout,
         ping_workers=dns.ping_workers,
+        speed_weight=cfg.score.speed_weight,
     )
     if not selected:
         print("无可用节点，跳过 DNS 推送")
