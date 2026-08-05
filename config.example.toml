@@ -51,7 +51,7 @@ EXTRA_FILE = "add.txt"
 # 带宽权重（延迟权重 = 1 - SPEED_WEIGHT），仅影响相对排序，取值范围 0~1
 SPEED_WEIGHT = 0.7
 # 评分低于此值的节点不加入 best_ips.txt / ips.txt（设为 0 则不过滤）
-MIN_SCORE = 0.0
+MIN_SCORE = 20.0
 
 # ==================== 推送到 edgetunnel KV ====================
 
