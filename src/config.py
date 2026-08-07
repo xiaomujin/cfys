@@ -41,6 +41,8 @@ class DnsConfig:
     ping_check: bool
     ping_timeout: float
     ping_workers: int
+    speed_weight: float  # DNS 推送独立带宽权重（未配置时回退 [score] 节）
+    min_score: float     # DNS 推送独立评分阈值（未配置时回退 [score] 节）
 
 
 @dataclass(frozen=True)
@@ -163,6 +165,8 @@ def load_config(path: str | Path = "config.toml") -> AppConfig:
             ping_check=g("dns", "PING_CHECK", True),
             ping_timeout=g("dns", "PING_TIMEOUT", 2.0),
             ping_workers=g("dns", "PING_WORKERS", 50),
+            speed_weight=g("dns", "SPEED_WEIGHT", g("score", "SPEED_WEIGHT", DEFAULT_SPEED_WEIGHT)),
+            min_score=g("dns", "MIN_SCORE", g("score", "MIN_SCORE", 0.0)),
         ),
         github=GitHubConfig(
             enabled=g("github", "ENABLED", False),

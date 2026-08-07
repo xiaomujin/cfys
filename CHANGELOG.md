@@ -1,5 +1,24 @@
 # 更新日志
 
+## 2026-08-07
+
+### 新功能：DNS 推送独立评分配置
+
+- [push_dns.py](push_dns.py) 筛选时改用 `[dns]` 节的独立 `SPEED_WEIGHT` / `MIN_SCORE`，与 `best_ips.txt`（`[score]` 节）互不影响
+- DNS 推送新增评分阈值过滤：评分低于 `[dns] MIN_SCORE` 的节点不再写入 `dns_ips.txt` / 推送到 DNS（此前仅参与排序，无过滤）
+- 配置回退：`[dns]` 节未配置 `SPEED_WEIGHT` / `MIN_SCORE` 时，自动沿用 `[score]` 节的值，旧配置文件无需修改即可运行
+- [src/config.py](src/config.py) 的 `DnsConfig` 新增 `speed_weight`、`min_score` 字段
+
+### 配置更改提示
+
+| 配置 | 状态 | 说明 |
+|------|------|------|
+| `[dns] SPEED_WEIGHT` | 新增 | DNS 推送独立带宽权重，默认 `0.7`；未配置时回退 `[score]` 节 |
+| `[dns] MIN_SCORE` | 新增 | DNS 推送独立评分阈值，默认 `20.0`（设为 `0` 则不过滤）；未配置时回退 `[score]` 节 |
+
+> **升级提示**：希望 DNS 推送使用更严格（或更宽松）门槛的用户，可在 `config.toml` 的
+> `[dns]` 段添加 `SPEED_WEIGHT` / `MIN_SCORE`（参考 [config.example.toml](config.example.toml)）。
+
 ## 2026-08-05
 
 ### 新功能：节点综合评分

@@ -102,6 +102,10 @@ PING_CHECK = true
 PING_TIMEOUT = 2.0
 # ping 并发数
 PING_WORKERS = 50
+# DNS 推送独立带宽权重（延迟权重 = 1 - SPEED_WEIGHT），仅影响 DNS 筛选排序；未配置时回退 [score] 节
+SPEED_WEIGHT = 0.7
+# DNS 推送独立评分阈值：评分低于此值的节点不推送 DNS（设为 0 则不过滤）；未配置时回退 [score] 节
+MIN_SCORE = 20.0
 
 # ==================== 推送到 GitHub 仓库 ====================
 

@@ -86,6 +86,7 @@ def filter_and_select(
     ping_timeout: float = 2.0,
     ping_workers: int = 50,
     speed_weight: float = DEFAULT_SPEED_WEIGHT,
+    min_score: float = 0.0,
 ) -> list[dict]:
     """筛选并选取 top N 节点
 
@@ -94,7 +95,8 @@ def filter_and_select(
       2. 地区过滤：whitelist=true 时只保留列表中的地区，false 时排除列表中的地区
       3. ping 可达性检查（可选）
       4. 综合评分排序（评分统一由 src/score.py 计算，文件内已有评分时优先使用）
-      5. 取前 target_count 个
+      5. 评分低于 min_score 的节点被过滤（DNS 推送独立阈值）
+      6. 取前 target_count 个
     """
     filtered = []
     skipped_port = 0
@@ -154,7 +156,17 @@ def filter_and_select(
         )
         for e, s in zip(filtered, scores):
             e["_score"] = e["score"] if e.get("score") is not None else s
-        filtered.sort(key=lambda e: e["_score"], reverse=True)
+
+        # 评分阈值过滤（使用 DNS 推送独立 MIN_SCORE）
+        if min_score > 0:
+            before = len(filtered)
+            filtered = [e for e in filtered if e["_score"] >= min_score]
+            skipped_score = before - len(filtered)
+            if skipped_score > 0:
+                print(f"评分低于 {min_score} 过滤({skipped_score}个)")
+
+        if filtered:
+            filtered.sort(key=lambda e: e["_score"], reverse=True)
 
     selected = filtered[:target_count]
 
@@ -277,6 +289,7 @@ def run(cfg=None) -> int:
         return 0
 
     region_set = {r.upper() for r in dns.blocked_regions} if dns.blocked_regions else None
+    print(f"DNS 推送独立评分配置: 带宽权重 {dns.speed_weight:.0%}，最低评分 {dns.min_score}")
     selected = filter_and_select(
         entries,
         target_count=dns.target_count,
@@ -285,7 +298,8 @@ def run(cfg=None) -> int:
         ping_check=dns.ping_check,
         ping_timeout=dns.ping_timeout,
         ping_workers=dns.ping_workers,
-        speed_weight=cfg.score.speed_weight,
+        speed_weight=dns.speed_weight,
+        min_score=dns.min_score,
     )
     if not selected:
         print("无可用节点，跳过 DNS 推送")
