@@ -1,6 +1,7 @@
 """阶段1：拉取数据源 + 合并本地文件，去重"""
 
 import random
+import re
 import time
 from pathlib import Path
 
@@ -14,6 +15,9 @@ from .parser import load_nodes, parse_node
 _CIDR_SOURCES = [
     "https://www.baipiao.eu.org/cloudflare/ips-v4",
 ]
+
+# 地区令牌白名单：恰好两个大写字母
+_REGION_PATTERN = re.compile(r"^[A-Z]{2}$")
 
 
 def fetch_source(url: str, cfg: AppConfig) -> list[Node]:
@@ -89,39 +93,53 @@ def _fetch_cidr_source(url: str, cfg: AppConfig) -> list[Node]:
     return nodes
 
 
+def is_valid_region(region: str) -> bool:
+    """地区令牌是否合法
+
+    合法:
+      - 空字符串：CIDR 源生成的节点，等待地区发现补全，属于正常输入
+      - 恰好两个大写字母：ISO 3166-1 alpha-2 国家码
+
+    非法（数据源噪声）: UNKNOWN / N/A / - / HKG 等
+    """
+    return region == "" or _REGION_PATTERN.match(region) is not None
+
+
 def fetch_all_sources(cfg: AppConfig) -> list[Node]:
-    """拉取所有远程源 + 合并本地文件，去重"""
+    """拉取所有远程源 + 合并本地文件，去重，丢弃地区令牌非法的节点"""
     all_nodes: list[Node] = []
     seen: set[tuple[str, int]] = set()
+    dropped: list[Node] = []
+
+    def merge(nodes: list[Node]) -> None:
+        for n in nodes:
+            if not is_valid_region(n.region):
+                dropped.append(n)
+                continue
+            key = (n.ip, n.port)
+            if key not in seen:
+                seen.add(key)
+                all_nodes.append(n)
 
     # 远程源
     for src in cfg.additional_sources:
         if not src.enabled:
             continue
-        nodes = fetch_source(src.url, cfg)
-        for n in nodes:
-            key = (n.ip, n.port)
-            if key not in seen:
-                seen.add(key)
-                all_nodes.append(n)
+        merge(fetch_source(src.url, cfg))
 
     # CIDR 额外数据源（失败不影响流程）
     for url in _CIDR_SOURCES:
-        for n in _fetch_cidr_source(url, cfg):
-            key = (n.ip, n.port)
-            if key not in seen:
-                seen.add(key)
-                all_nodes.append(n)
+        merge(_fetch_cidr_source(url, cfg))
 
-    # 本地文件
+    # 本地文件（只读，程序不写入）
     local_nodes = load_nodes(cfg.input_file)
     if local_nodes:
-        for n in local_nodes:
-            key = (n.ip, n.port)
-            if key not in seen:
-                seen.add(key)
-                all_nodes.append(n)
+        merge(local_nodes)
         print(f"  从本地 {cfg.input_file} 加载 {len(local_nodes)} 个节点")
+
+    if dropped:
+        tokens = "、".join(sorted({n.region for n in dropped}))
+        print(f"  丢弃非法地区令牌 {len(dropped)} 个（{tokens}）")
 
     return all_nodes
 
