@@ -10,7 +10,7 @@ from src.sources import fetch_all_sources
 from src.tcp import run_tcp_tests, select_candidates
 from src.region import discover_regions
 from src.speed import run_speed_tests
-from src.output import write_results, write_best, write_fast_ips, select_best, print_summary
+from src.output import write_results, write_best, select_best, print_summary
 from src.score import apply_scores
 from push_proxyip import run as push_kv
 from push_dns import run as push_dns_records
@@ -81,7 +81,6 @@ async def run() -> int:
         min_score=cfg.score.min_score,
     )
     write_best(cfg.best_output_file, best_results, cfg.extra_file)
-    write_fast_ips(cfg.input_file, speed_results, min_score=cfg.score.min_score)
 
     fast_count = sum(1 for r in speed_results if r.is_fast)
     print_summary(
