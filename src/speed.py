@@ -31,6 +31,8 @@ def _measure_speed(node: Node, timeout: float, process_buffer: float) -> float:
         curl,
         "-s", "-o", "NUL" if sys.platform == "win32" else "/dev/null",
         "-w", "%{http_code} %{speed_download} %{time_connect} %{time_starttransfer}",
+        # 避免代理代为解析域名，确保实际连接的是 --resolve 指定的候选 IP。
+        "--noproxy", SPEED_DOMAIN,
         "--resolve", f"{SPEED_DOMAIN}:{node.port}:{node.ip}",
         "--connect-timeout", str(min(5.0, timeout)),
         "--max-time", str(timeout),
