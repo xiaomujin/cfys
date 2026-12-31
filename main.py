@@ -72,7 +72,7 @@ async def run() -> int:
 
     # === 阶段 4: 写入结果 ===
     print(f"\n[阶段 4/4] 写入结果...")
-    write_results(cfg.full_output_file, speed_results)
+    write_results(cfg.full_output_file, speed_results, prefix=cfg.output_prefix)
 
     best_results = select_best(
         speed_results,
@@ -80,7 +80,7 @@ async def run() -> int:
         cfg.max_per_region,
         min_score=cfg.score.min_score,
     )
-    write_best(cfg.best_output_file, best_results, cfg.extra_file)
+    write_best(cfg.best_output_file, best_results, cfg.extra_file, prefix=cfg.output_prefix)
 
     fast_count = sum(1 for r in speed_results if r.is_fast)
     print_summary(

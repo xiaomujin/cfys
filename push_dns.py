@@ -1,6 +1,6 @@
 """推送优选 IP 到 Cloudflare DNS A 记录
 
-从 full_ips.txt 筛选优选高速节点，生成 dns_ips.txt，通过 CF DNS 批量 API 更新 A 记录。
+从 full_ips.txt 按评分筛选节点，生成 dns_ips.txt，通过 CF DNS 批量 API 更新 A 记录。
 """
 
 import platform
@@ -18,14 +18,20 @@ from src.score import DEFAULT_SPEED_WEIGHT, compute_score_values
 
 DNS_OUTPUT_FILE = Path("dns_ips.txt")
 
-SCORE_PATTERN = re.compile(r"评分(\d+\.?\d*)")
+# 整行匹配，确保读取的是行尾指标，而不是显示前缀中的 “100Mbps” 或 “评分99”。
+RESULT_PATTERN = re.compile(
+    r"(\d+\.\d+\.\d+\.\d+):(\d+)#(\w+)\s+\[.*?"
+    r"(?:(\d+(?:\.\d+)?)ms\s*\|\s*)?"
+    r"(\d+(?:\.\d+)?)Mbps"
+    r"(?:\s*\|\s*评分(\d+(?:\.\d+)?))?\s*\]"
+)
 
 
 def parse_result_file(filepath: Path) -> list[dict]:
     """解析 full_ips.txt，提取 IP、端口、地区、速度、评分
 
     格式示例:
-      1.2.3.4:443#HK [优选高速 50.0ms | 100.0Mbps | 评分85.2]
+      1.2.3.4:443#HK [自用 高速 50.0ms | 100.0Mbps | 评分85.2]
       1.2.3.4:443#HK [50.0ms | 100.0Mbps | 评分85.2]
       1.2.3.4:443#HK [50.0ms | 100.0Mbps]   （旧格式，兼容）
     """
@@ -34,24 +40,20 @@ def parse_result_file(filepath: Path) -> list[dict]:
         sys.exit(1)
 
     entries = []
-    pattern = re.compile(
-        r"^(\d+\.\d+\.\d+\.\d+):(\d+)#(\w+)\s+\[.*?(?:(\d+\.?\d*)ms\s*\|\s*)?(\d+\.?\d*)Mbps[^\]]*\]"
-    )
     with filepath.open("r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            m = pattern.match(line)
+            m = RESULT_PATTERN.fullmatch(line)
             if m:
-                sc = SCORE_PATTERN.search(line)
                 entries.append({
                     "ip": m.group(1),
                     "port": int(m.group(2)),
                     "region": m.group(3).upper(),
                     "latency_ms": float(m.group(4)) if m.group(4) else float("inf"),
                     "speed_mbps": float(m.group(5)),
-                    "score": float(sc.group(1)) if sc else None,
+                    "score": float(m.group(6)) if m.group(6) else None,
                 })
     return entries
 

@@ -82,6 +82,7 @@ class AppConfig:
     full_output_file: Path
     best_output_file: Path
     extra_file: Path
+    output_prefix: str
     # 评分
     score: ScoreConfig
     # 地区筛选
@@ -131,6 +132,7 @@ def load_config(path: str | Path = "config.toml") -> AppConfig:
         full_output_file=Path(g("output", "FULL_FILE", "full_ips.txt")),
         best_output_file=Path(g("output", "BEST_FILE", "best_ips.txt")),
         extra_file=Path(g("output", "EXTRA_FILE", "add.txt")),
+        output_prefix=" ".join(g("output", "PREFIX", "").splitlines()).strip(),
         score=ScoreConfig(
             speed_weight=g("score", "SPEED_WEIGHT", DEFAULT_SPEED_WEIGHT),
             min_score=g("score", "MIN_SCORE", 0.0),

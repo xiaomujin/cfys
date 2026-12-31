@@ -5,21 +5,22 @@ from pathlib import Path
 
 from .models import SpeedResult
 
-FAST_LABEL = "优选高速"
+FAST_LABEL = "高速"
 
 
-def _format_line(r: SpeedResult) -> str:
-    if r.is_fast:
-        return f"{r.node.raw} [{FAST_LABEL} {r.latency_ms}ms | {r.speed_mbps}Mbps | 评分{r.score}]\n"
-    return f"{r.node.raw} [{r.latency_ms}ms | {r.speed_mbps}Mbps | 评分{r.score}]\n"
+def _format_line(r: SpeedResult, prefix: str = "") -> str:
+    label = FAST_LABEL if r.is_fast else ""
+    metrics = f"{r.latency_ms}ms | {r.speed_mbps}Mbps | 评分{r.score}"
+    details = " ".join(part for part in (prefix, label, metrics) if part)
+    return f"{r.node.raw} [{details}]\n"
 
 
-def write_results(path: Path, results: list[SpeedResult]) -> None:
+def write_results(path: Path, results: list[SpeedResult], prefix: str = "") -> None:
     """写入完整结果"""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:
         for r in results:
-            f.write(_format_line(r))
+            f.write(_format_line(r, prefix))
 
 
 def select_best(
@@ -55,12 +56,17 @@ def select_best(
     return selected
 
 
-def write_best(path: Path, results: list[SpeedResult], extra_file: Path | None = None) -> None:
+def write_best(
+    path: Path,
+    results: list[SpeedResult],
+    extra_file: Path | None = None,
+    prefix: str = "",
+) -> None:
     """写入精选结果，可选追加额外地址文件内容"""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:
         for r in results:
-            f.write(_format_line(r))
+            f.write(_format_line(r, prefix))
         # 追加额外地址文件内容
         if extra_file and extra_file.exists():
             f.write("\n")
@@ -87,7 +93,7 @@ def print_summary(
     print(f"输入节点:    {input_count}")
     print(f"TCP 可达:    {tcp_count}")
     print(f"速度测试:    {speed_count}")
-    print(f"优选高速:    {fast_count}")
+    print(f"{FAST_LABEL}:        {fast_count}")
     print(f"精选节点:    {best_count}")
     print(f"\n完整结果: {full_path}")
     print(f"精选结果: {best_path}")
